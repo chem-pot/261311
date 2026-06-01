@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>알칼리 금속 반응 시뮬레이션</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Segoe UI', sans-serif;
+      color: #fff;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* ══════════════════════════════
+       과학실 배경
+    ══════════════════════════════ */
+
+    /* 벽 */
+    .lab-wall {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(180deg, #c8c2b4 0%, #b8b2a4 55%, #6b5e4e 55%, #5a4f40 100%);
+      z-index: -10;
+    }
+
+    /* 벽 타일 그리드 */
+    .lab-wall::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 55%;
+      background-image:
+        linear-gradient(rgba(0,0,0,0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,0,0,0.07) 1px, transparent 1px);
+      background-size: 60px 60px;
+    }
+
+    /* 벽-바닥 몰딩 */
+    .lab-wall::after {
+      content: '';
+      position: absolute;
+      top: calc(55% - 10px);
+      left: 0; right: 0;
+      height: 20px;
+      background: linear-gradient(180deg, #8a7a68, #6b5e4e);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    }
+
+    /* 바닥 */
+    .lab-floor {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: 45%;
+      z-index: -9;
+      background:
+        repeating-linear-gradient(
+          90deg,
+          rgba(255,255,255,0.04) 0px, rgba(255,255,255,0.04) 1px,
+          transparent 1px, transparent 80px
+        ),
+        repeating-linear-gradient(
+          180deg,
+          rgba(255,255,255,0.04) 0px, rgba(255,255,255,0.04) 1px,
+          transparent 1px, transparent 80px
+        ),
+        linear-gradient(180deg, #5a4f40, #3d342a);
+    }
+
+    /* 실험대 */
+    .lab-bench {
+      position: fixed;
+      bottom: 22%;
+      left: 0; right: 0;
+      height: 90px;
+      z-index: -5;
+      background: linear-gradient(180deg, #c8a97a 0%, #b8955f 40%, #8a6a3a 100%);
+      box-shadow: 0 -4px 18px rgba(0,0,0,0.35), 0 6px 18px rgba(0,0,0,0.5);
+    }
+
+    .lab-bench::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 10px;
+      background: linear-gradient(180deg, #e0bc8a, #c8a97a);
+      border-radius: 2px 2px 0 0;
+    }
+
+    /* 실험대 나뭇결 */
+    .lab-bench::after {
+      content: '';
+      position: absolute;
+      inset: 10px 0 0 0;
+      background: repeating-linear-gradient(
+        180deg,
+        transparent, transparent 14px,
+        rgba(0,0,0,0.06) 14px, rgba(0,0,0,0.06) 15px
+      );
+    }
+
+    /* 선반 */
+    .lab-shelf {
+      position: fixed;
+      top: 8%;
+      left: 3%;
+      width: 200px;
+      height: 14px;
+      background: linear-gradient(180deg, #d4aa70, #a07840);
+      box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+      z-index: -4;
+      border-radius: 3px;
+    }
+
+    .lab-shelf::before {
+      content: '';
+      position: absolute;
+      bottom: -30px; left: 8px;
+      width: 8px; height: 30px;
+      background: #a07840;
+      box-shadow: 180px 0 0 #a07840;
+    }
+
+    /* 선반 위 플라스크들 */
+    .shelf-item {
+      position: fixed;
+      z-index: -3;
+    }
+
+    /* 에를렌마이어 플라스크 */
+    .flask {
+      position: fixed;
+      top: 0%; 
+      z-index: -3;
+    }
+
+    /* 칠판 */
+    .blackboard {
+      position: fixed;
+      top: 3%;
+      right: 4%;
+      width: 260px;
+      height: 175px;
+      background: #2d5a3d;
+      border: 12px solid #6b4e2a;
+      border-radius: 4px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.5), inset 0 0 30px rgba(0,0,0,0.2);
+      z-index: -3;
+      overflow: hidden;
+    }
+
+    .blackboard::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        180deg,
+        transparent, transparent 28px,
+        rgba(255,255,255,0.04) 28px, rgba(255,255,255,0.04) 29px
+      );
+    }
+
+    .blackboard-text {
+      position: absolute;
+      top: 10px; left: 0; right: 0;
+      text-align: center;
+      font-size: 0.72rem;
+      color: rgba(255,255,255,0.82);
+      font-family: 'Courier New', monospace;
+      line-height: 1.9;
+      letter-spacing: 0.5px;
+      text-shadow: 0 0 6px rgba(255,255,255,0.2);
+    }
+
+    /* 칠판 분필 트레이 */
+    .blackboard::after {
+      content: '';
+      position: absolute;
+      bottom: -16px; left: -12px; right: -12px;
+      height: 14px;
+      background: #5a3e1e;
+      border-radius: 0 0 4px 4px;
+    }
+
+    /* 창문 */
+    .window {
+      position: fixed;
+      top: 5%;
+      left: 24%;
+      width: 140px;
+      height: 140px;
+      background: linear-gradient(135deg, #a8d8f0 0%, #c5eafb 40%, #e8f6fd 60%, #b0d9f0 100%);
+      border: 14px solid #8a7060;
+      border-radius: 3px;
+      box-shadow: 0 6px 22px rgba(0,0,0,0.35), inset 0 0 30px rgba(200,235,255,0.4);
+      z-index: -3;
+      overflow: hidden;
+    }
+
+    /* 창문 십자 프레임 */
+    .window::before {
+      content: '';
+      position: absolute;
+      top: 50%; left: 0; right: 0;
+      height: 10px;
+      background: #8a7060;
+      transform: translateY(-50%);
+    }
+
+    .window::after {
+      content: '';
+      position: absolute;
+      left: 50%; top: 0; bottom: 0;
+      width: 10px;
+      background: #8a7060;
+      transform: translateX(-50%);
+    }
+
+    /* 창문 빛 */
+    .window-light {
+      position: fixed;
+      top: 0; left: 24%;
+      width: 140px;
+      height: 60%;
+      background: linear-gradient(180deg, rgba(200,235,255,0.18) 0%, transparent 100%);
+      z-index: -4;
+      pointer-events: none;
+    }
+
+    /* 소화기 */
+    .extinguisher {
+      position: fixed;
+      bottom: 23%;
+      left: 2.5%;
+      width: 28px;
+      height: 65px;
+      background: linear-gradient(180deg, #cc2222, #991111);
+      border-radius: 14px 14px 6px 6px;
+      box-shadow: 3px 0 8px rgba(0,0,0,0.4);
+      z-index: -3;
+    }
+
+    .extinguisher::before {
+      content: '';
+      position: absolute;
+      top: -10px; left: 50%;
+      transform: translateX(-50%);
+      width: 10px; height: 14px;
+      background: #888;
+      border-radius: 3px 3px 0 0;
+    }
+
+    .extinguisher::after {
+      content: '';
+      position: absolute;
+      top: 6px; left: 3px; right: 3px;
+      height: 12px;
+      background: rgba(255,255,255,0.2);
+      border-radius: 10px;
+    }
+
+    /* 포스터 */
+    .poster {
+      position: fixed;
+      top: 7%;
+      left: 6%;
+      width: 110px;
+      height: 130px;
+      background: #f5f0e0;
+      border: 3px solid #9a8060;
+      box-shadow: 3px 4px 12px rgba(0,0,0,0.4);
+      z-index: -3;
+      border-radius: 2px;
+      padding: 8px 6px;
+      overflow: hidden;
+    }
+
+    .poster-title {
+      font-size: 0.52rem;
+      font-weight: 800;
+      color: #222;
+      text-align: center;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+      border-bottom: 1px solid #aaa;
+      padding-bottom: 3px;
+    }
+
+    .poster-body {
+      font-size: 0.45rem;
+      color: #333;
+      line-height: 1.55;
+      font-family: 'Courier New', monospace;
+    }
+
+    /* ══════════════════════════════
+       UI
+    ══════════════════════════════ */
+
+    .ui-container {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .title-board {
+      background: rgba(20,30,20,0.78);
+      border: 2px solid rgba(150,200,150,0.35);
+      border-radius: 12px;
+      padding: 10px 30px;
+      margin-bottom: 22px;
+      backdrop-filter: blur(8px);
+      text-align: center;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+    }
+
+    h1 {
+      font-size: 1.55rem;
+      letter-spacing: 2px;
+      text-shadow: 0 0 14px rgba(120,220,120,0.6);
+      color: #e8ffe8;
+    }
+
+    .subtitle {
+      font-size: 0.78rem;
+      color: #9dc89d;
+      margin-top: 3px;
+      letter-spacing: 1px;
+    }
+
+    .main-area {
+      display: flex;
+      align-items: center;
+      gap: 40px;
+    }
+
+    /* ── 버튼 패널 ── */
+    .button-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      background: rgba(20,28,20,0.75);
+      border: 1px solid rgba(150,200,150,0.25);
+      border-radius: 16px;
+      padding: 18px 16px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+    }
+
+    .panel-label {
+      font-size: 0.7rem;
+      color: #8aba8a;
+      text-align: center;
+      letter-spacing: 2px;
+      margin-bottom: 4px;
+      border-bottom: 1px solid rgba(150,200,150,0.2);
+      padding-bottom: 8px;
+    }
+
+    .reaction-btn {
+      width: 178px;
+      padding: 13px 10px;
+      border: none;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+      letter-spacing: 1px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .reaction-btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.12);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .reaction-btn:hover::after { opacity: 1; }
+    .reaction-btn:hover  { transform: scale(1.06); filter: brightness(1.15); }
+    .reaction-btn:active { transform: scale(0.96); }
+
+    .btn-oxygen {
+      background: linear-gradient(135deg, #ff4444, #cc1111);
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(255,60,60,0.55);
+    }
+    .btn-water {
+      background: linear-gradient(135deg, #22aaff, #0066cc);
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(30,140,255,0.55);
+    }
+    .btn-phenol {
+      background: linear-gradient(135deg, #ff22aa, #990055);
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(255,30,160,0.55);
+    }
+    .btn-reset {
+      background: linear-gradient(135deg, #667788, #334455);
+      color: #ccdde8;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+    }
+
+    /* ── 씬 ── */
+    .scene-wrapper {
+      position: relative;
+      width: 400px;
+      height: 400px;
+    }
+
+    /* 씬 배경: 실험대 위 투명 패널 */
+    .scene-bg {
+      position: absolute;
+      inset: 0;
+      background: rgba(20,28,22,0.55);
+      border: 1px solid rgba(150,220,150,0.18);
+      border-radius: 18px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5), inset 0 0 40px rgba(0,0,0,0.2);
+    }
+
+    .scene-glow {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -60%);
+      width: 200px; height: 200px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(80,160,255,0.15) 0%, transparent 70%);
+      pointer-events: none;
+      transition: background 1s;
+    }
+
+    /* 비커 */
+    .beaker-wrap {
+      position: absolute;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 270px;
+      height: 165px;
+      display: none;
+    }
+
+    .beaker-wrap.show {
+      display: block;
+      animation: beakerPop 0.5s cubic-bezier(.17,.89,.32,1.28);
+    }
+
+    @keyframes beakerPop {
+      from { transform: translateX(-50%) scale(0.5); opacity: 0; }
+      to   { transform: translateX(-50%) scale(1);   opacity: 1; }
+    }
+
+    .beaker-body {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 100%;
+      border: 3px solid rgba(180,230,255,0.65);
+      border-top: none;
+      border-radius: 0 0 30px 30px;
+      background: rgba(30,80,120,0.12);
+      overflow: hidden;
+      backdrop-filter: blur(3px);
+    }
+
+    .beaker-shine {
+      position: absolute;
+      top: 0; left: 10px;
+      width: 10px; height: 100%;
+      background: linear-gradient(to bottom, rgba(255,255,255,0.28), transparent);
+      border-radius: 10px;
+    }
+
+    .liquid {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 62%;
+      background: rgba(52,160,230,0.32);
+      transition: background 1.5s;
+      border-radius: 0 0 28px 28px;
+    }
+
+    .liquid.phenol-color {
+      background: rgba(230,20,130,0.62);
+      box-shadow: inset 0 0 35px rgba(255,50,160,0.45);
+    }
+
+    .beaker-top {
+      position: absolute;
+      top: -7px; left: -6px; right: -6px;
+      height: 14px;
+      border: 3px solid rgba(180,230,255,0.65);
+      border-radius: 4px 4px 0 0;
+      background: rgba(180,230,255,0.08);
+    }
+
+    /* 눈금 */
+    .beaker-scale {
+      position: absolute;
+      right: 14px; top: 15%;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .scale-line {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .scale-line span {
+      font-size: 0.48rem;
+      color: rgba(180,230,255,0.6);
+      font-family: 'Courier New', monospace;
+    }
+
+    .scale-line::before {
+      content: '';
+      display: block;
+      width: 8px; height: 1px;
+      background: rgba(180,230,255,0.5);
+    }
+
+    /* ── 3D 정육면체 ── */
+    .cube-container {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -60%);
+      width: 130px;
+      height: 130px;
+      perspective: 700px;
+    }
+
+    .cube {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      animation: rotateCube 12s linear infinite;
+    }
+
+    @keyframes rotateCube {
+      from { transform: rotateX(-25deg) rotateY(0deg); }
+      to   { transform: rotateX(-25deg) rotateY(360deg); }
+    }
+
+    .cube.shake {
+      animation: rotateCube 12s linear infinite, shakeCube 0.6s ease;
+    }
+
+    @keyframes shakeCube {
+      0%  { transform: rotateX(-25deg) rotateY(0deg)   translate3d(0,0,0); }
+      15% { transform: rotateX(-25deg) rotateY(30deg)  translate3d(-9px,5px,0); }
+      30% { transform: rotateX(-30deg) rotateY(60deg)  translate3d(9px,-5px,0); }
+      45% { transform: rotateX(-20deg) rotateY(90deg)  translate3d(-7px,7px,0); }
+      60% { transform: rotateX(-28deg) rotateY(120deg) translate3d(5px,-5px,0); }
+      80% { transform: rotateX(-25deg) rotateY(150deg) translate3d(-3px,3px,0); }
+      100%{ transform: rotateX(-25deg) rotateY(180deg) translate3d(0,0,0); }
+    }
+
+    .face {
+      position: absolute;
+      width: 130px;
+      height: 130px;
+      border: 2px solid rgba(255,255,255,0.22);
+      transition: background 1.4s, box-shadow 1.4s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      font-weight: 900;
+      color: rgba(255,255,255,0.65);
+      text-shadow: 0 2px 8px rgba(0,0,0,0.4);
+      backface-visibility: visible;
+      background: linear-gradient(135deg, rgba(210,215,230,0.92), rgba(170,175,195,0.85));
+      box-shadow: inset 0 0 20px rgba(255,255,255,0.3);
+    }
+
+    .front  { transform: translateZ(65px); }
+    .back   { transform: rotateY(180deg) translateZ(65px); }
+    .left   { transform: rotateY(-90deg) translateZ(65px); }
+    .right  { transform: rotateY(90deg)  translateZ(65px); }
+    .top    { transform: rotateX(90deg)  translateZ(65px); }
+    .bottom { transform: rotateX(-90deg) translateZ(65px); }
+
+    .face.oxidized {
+      background: linear-gradient(135deg, rgba(80,60,45,0.95), rgba(55,42,30,0.9)) !important;
+      box-shadow: inset 0 0 20px rgba(0,0,0,0.6) !important;
+      color: rgba(255,255,255,0.15) !important;
+    }
+
+    .face.reacted-water {
+      background: linear-gradient(135deg, rgba(60,140,210,0.75), rgba(30,100,170,0.7)) !important;
+      box-shadow: inset 0 0 25px rgba(80,180,255,0.35) !important;
+    }
+
+    #particleCanvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      border-radius: 18px;
+    }
+
+    .metal-label {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(20,40,20,0.7);
+      border: 1px solid rgba(150,220,150,0.3);
+      border-radius: 20px;
+      padding: 5px 18px;
+      font-size: 0.75rem;
+      color: #aae8aa;
+      pointer-events: none;
+      white-space: nowrap;
+      letter-spacing: 1px;
+    }
+
+    /* ── 상태 메시지 ── */
+    .status-box {
+      margin-top: 18px;
+      width: 400px;
+      min-height: 72px;
+      background: rgba(15,25,15,0.80);
+      border: 1px solid rgba(150,220,150,0.2);
+      border-radius: 14px;
+      padding: 12px 20px;
+      font-size: 0.87rem;
+      line-height: 1.75;
+      color: #d0ecd0;
+      text-align: center;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+    }
+
+    .status-box .eq {
+      display: inline-block;
+      margin-top: 3px;
+      font-size: 0.82rem;
+      color: #ffe082;
+      font-family: 'Courier New', monospace;
+    }
+
+    .badge {
+      display: inline-block;
+      margin-top: 5px;
+      padding: 3px 12px;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+    }
+    .badge-o { background: #c0392b; }
+    .badge-w { background: #1a80cc; }
+    .badge-p { background: #b0156b; }
+
+    /* 수소 거품 */
+    .bubble {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid rgba(180,230,255,0.7);
+      background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.6), rgba(140,210,255,0.3));
+      animation: rise linear forwards;
+      pointer-events: none;
+    }
+
+    @keyframes rise {
+      0%   { opacity: 1;   transform: translateY(0)       scale(1)   translateX(0px); }
+      40%  { opacity: 0.9; transform: translateY(-55px)   scale(0.9) translateX(6px); }
+      70%  { opacity: 0.6; transform: translateY(-105px)  scale(0.7) translateX(-4px); }
+      100% { opacity: 0;   transform: translateY(-155px)  scale(0.3) translateX(2px); }
+    }
+
+    .impact-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 3px solid rgba(255,100,50,0.8);
+      animation: expandRing 0.85s ease-out forwards;
+      pointer-events: none;
+    }
+
+    @keyframes expandRing {
+      from { width: 20px; height: 20px; opacity: 1;
+             margin-left: -10px; margin-top: -10px; }
+      to   { width: 220px; height: 220px; opacity: 0;
+             margin-left: -110px; margin-top: -110px; }
+    }
+
+    .phenol-overlay {
+      position: absolute;
+      inset: 0;
+      border-radius: 18px;
+      background: radial-gradient(circle, rgba(255,30,150,0.35) 0%, transparent 70%);
+      opacity: 0;
+      pointer-events: none;
+      animation: phenolFlash 1.8s ease-out forwards;
+    }
+
+    @keyframes phenolFlash {
+      0%   { opacity: 0; }
+      25%  { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    /* 천장 형광등 */
+    .ceiling-light {
+      position: fixed;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 300px;
+      height: 22px;
+      background: linear-gradient(180deg, #e8e8e0, #d0d0c0);
+      border-radius: 0 0 8px 8px;
+      box-shadow: 0 0 60px rgba(255,255,240,0.55), 0 0 120px rgba(255,255,220,0.25);
+      z-index: -2;
+    }
+
+    .ceiling-light::after {
+      content: '';
+      position: absolute;
+      inset: 4px 8px;
+      background: rgba(255,255,200,0.9);
+      border-radius: 3px;
+      box-shadow: 0 0 30px rgba(255,255,180,0.8);
+    }
+  </style>
+</head>
+<body>
+
+<!-- 과학실 배경 요소들 -->
+<div class="lab-wall"></div>
+<div class="lab-floor"></div>
+<div class="lab-bench"></div>
+<div class="ceiling-light"></div>
+<div class="window-light"></div>
+
+<!-- 창문 -->
+<div class="window"></div>
+
+<!-- 선반 -->
+<div class="lab-shelf"></div>
+
+<!-- 포스터 (주기율표 느낌) -->
+<div class="poster">
+  <div class="poster-title">📋 주기율표</div>
+  <div class="poster-body">
+    1족(알칼리금속)<br>
+    Li — 리튬<br>
+    Na — 나트륨<br>
+    K &nbsp;— 칼륨<br>
+    Rb — 루비듐<br>
+    Cs — 세슘<br>
+    ───────────<br>
+    반응성 : Li&lt;Na&lt;K
+  </div>
+</div>
+
+<!-- 칠판 -->
+<div class="blackboard">
+  <div class="blackboard-text">
+    ✦ 알칼리 금속 반응 ✦<br>
+    4M + O₂ → 2M₂O<br>
+    (산화 / 광택 소실)<br>
+    ─────────────<br>
+    2M + 2H₂O →<br>
+    2MOH + H₂↑<br>
+    ─────────────<br>
+    MOH → 염기성
+  </div>
+</div>
+
+<!-- 소화기 -->
+<div class="extinguisher"></div>
+
+<!-- UI -->
+<div class="ui-container">
+
+  <div class="title-board">
+    <h1>⚗️ 알칼리 금속 반응 시뮬레이션</h1>
+    <p class="subtitle">통합과학 II-2 물질의 규칙성과 성질 &nbsp;|&nbsp; 1족 원소 (수소 제외) : Li, Na, K …</p>
+  </div>
+
+  <div class="main-area">
+
+    <!-- 버튼 패널 -->
+    <div class="button-panel">
+      <div class="panel-label">▶ 반응 선택</div>
+      <button class="reaction-btn btn-oxygen"  onclick="reactOxygen()">🔴 산소와 반응</button>
+      <button class="reaction-btn btn-water"   onclick="reactWater()">💧 물과 반응</button>
+      <button class="reaction-btn btn-phenol"  onclick="reactPhenol()">🟣 페놀프탈레인</button>
+      <button class="reaction-btn btn-reset"   onclick="resetAll()">🔄 초기화</button>
+    </div>
+
+    <!-- 씬 -->
+    <div>
+      <div class="scene-wrapper" id="scene">
+        <div class="scene-bg"></div>
+        <canvas id="particleCanvas"></canvas>
+
+        <div class="scene-glow" id="sceneGlow"></div>
+
+        <!-- 비커 -->
+        <div class="beaker-wrap" id="beaker">
+          <div class="beaker-body">
+            <div class="beaker-shine"></div>
+            <div class="liquid" id="liquid"></div>
+            <div class="beaker-scale">
+              <div class="scale-line"><span>60</span></div>
+              <div class="scale-line"><span>40</span></div>
+              <div class="scale-line"><span>20</span></div>
+            </div>
+          </div>
+          <div class="beaker-top"></div>
+        </div>
+
+        <!-- 금속 라벨 -->
+        <div class="metal-label">⚛️ 알칼리 금속 M</div>
+
+        <!-- 정육면체 -->
+        <div class="cube-container">
+          <div class="cube" id="cube">
+            <div class="face front"  id="f0">M</div>
+            <div class="face back"   id="f1">M</div>
+            <div class="face left"   id="f2">M</div>
+            <div class="face right"  id="f3">M</div>
+            <div class="face top"    id="f4">M</div>
+            <div class="face bottom" id="f5">M</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 상태 메시지 -->
+      <div class="status-box" id="statusBox">
+        반응할 요소를 왼쪽 버튼에서 선택하세요.<br>
+        <span class="eq">M = 알칼리 금속 (Li, Na, K … 수소 제외 1족 원소)</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const canvas = document.getElementById('particleCanvas');
+  const ctx    = canvas.getContext('2d');
+  const scene  = document.getElementById('scene');
+
+  function resizeCanvas() {
+    canvas.width  = scene.offsetWidth;
+    canvas.height = scene.offsetHeight;
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  const CX = 200, CY = 168;
+
+  let state = { oxygen: false, water: false, phenol: false };
+  let particles   = [];
+  let animId      = null;
+  let bubbleTimer = null;
+
+  function setFaceClass(cls) {
+    for (let i = 0; i < 6; i++) {
+      const f = document.getElementById('f' + i);
+      f.classList.remove('oxidized', 'reacted-water');
+      if (cls) f.classList.add(cls);
+    }
+  }
+
+  function shakeCube() {
+    const cube = document.getElementById('cube');
+    cube.classList.remove('shake');
+    void cube.offsetWidth;
+    cube.classList.add('shake');
+  }
+
+  function setGlow(color) {
+    document.getElementById('sceneGlow').style.background =
+      `radial-gradient(circle, ${color} 0%, transparent 70%)`;
+  }
+
+  function spawnImpactRing(x, y, color) {
+    const ring = document.createElement('div');
+    ring.classList.add('impact-ring');
+    ring.style.cssText = `left:${x}px; top:${y}px; border-color:${color};`;
+    scene.appendChild(ring);
+    ring.addEventListener('animationend', () => ring.remove());
+  }
+
+  // ── 산소 반응 ──────────────────────────────
+  function reactOxygen() {
+    if (state.oxygen) return;
+    state.oxygen = true;
+    shakeCube();
+    setGlow('rgba(255,80,40,0.30)');
+    setTimeout(() => spawnImpactRing(CX, CY, 'rgba(255,80,40,0.9)'), 0);
+    setTimeout(() => spawnImpactRing(CX, CY, 'rgba(255,160,40,0.7)'), 180);
+    setTimeout(() => spawnImpactRing(CX, CY, 'rgba(255,220,60,0.5)'), 360);
+    setTimeout(() => setFaceClass('oxidized'), 300);
+    setStatus(
+      '🔴 <b>산소와 반응!</b><br>' +
+      '알칼리 금속 M의 표면이 산화되어 <b>광택을 잃었습니다.</b>',
+      '4M + O₂ → 2M₂O',
+      'badge-o', '산화 반응'
+    );
+    spawnOxygenParticles();
+  }
+
+  // ── 물 반응 ────────────────────────────────
+  function reactWater() {
+    if (state.water) return;
+    state.water = true;
+    shakeCube();
+    setGlow('rgba(40,160,255,0.28)');
+    document.getElementById('beaker').classList.add('show');
+    setTimeout(() => setFaceClass('reacted-water'), 200);
+    for (let r = 0; r < 3; r++)
+      setTimeout(() => spawnImpactRing(CX, CY, 'rgba(80,180,255,0.8)'), r * 200);
+    setStatus(
+      '💧 <b>물과 반응!</b><br>' +
+      '<b>수소 기체(H₂)</b>가 발생하고 수산화물(MOH)이 생성됩니다.',
+      '2M + 2H₂O → 2MOH + H₂↑',
+      'badge-w', '수소 기체 발생'
+    );
+    spawnWaterParticles();
+    startBubbles();
+  }
+
+  // ── 페놀프탈레인 ───────────────────────────
+  function reactPhenol() {
+    if (!state.water) {
+      setStatus('⚠️ 먼저 <b>물과 반응</b>시킨 후 페놀프탈레인을 추가하세요!', '', '', '');
+      return;
+    }
+    if (state.phenol) return;
+    state.phenol = true;
+    setGlow('rgba(255,30,140,0.34)');
+    const overlay = document.createElement('div');
+    overlay.classList.add('phenol-overlay');
+    scene.appendChild(overlay);
+    overlay.addEventListener('animationend', () => overlay.remove());
+    setTimeout(() => document.getElementById('liquid').classList.add('phenol-color'), 400);
+    setStatus(
+      '🟣 <b>페놀프탈레인 추가!</b><br>' +
+      'MOH 수용액은 <b>염기성</b>이므로 용액이 <b>붉은색</b>으로 변했습니다.',
+      'MOH(aq) → 염기성 → 페놀프탈레인 붉게 변색',
+      'badge-p', '염기성 확인'
+    );
+    spawnPhenolParticles();
+  }
+
+  // ── 초기화 ─────────────────────────────────
+  function resetAll() {
+    state = { oxygen: false, water: false, phenol: false };
+    setFaceClass('');
+    setGlow('rgba(80,160,255,0.15)');
+    document.getElementById('beaker').classList.remove('show');
+    document.getElementById('liquid').classList.remove('phenol-color');
+    setStatus(
+      '반응할 요소를 왼쪽 버튼에서 선택하세요.<br>' +
+      '<span class="eq">M = 알칼리 금속 (Li, Na, K … 수소 제외 1족 원소)</span>',
+      '', '', ''
+    );
+    particles = [];
+    if (bubbleTimer) { clearInterval(bubbleTimer); bubbleTimer = null; }
+    if (animId)      { cancelAnimationFrame(animId); animId = null; }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    document.querySelectorAll('.bubble, .impact-ring, .phenol-overlay').forEach(e => e.remove());
+  }
+
+  function setStatus(html, eq, badgeCls, badgeText) {
+    const box = document.getElementById('statusBox');
+    let content = html;
+    if (eq)       content += `<br><span class="eq">${eq}</span>`;
+    if (badgeCls) content += `<br><span class="badge ${badgeCls}">${badgeText}</span>`;
+    box.innerHTML = content;
+  }
+
+  // ══════════════════════════════════════════
+  //  파티클
+  // ══════════════════════════════════════════
+  function spawnOxygenParticles() {
+    for (let i = 0; i < 130; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2.5 + Math.random() * 5.5;
+      particles.push({
+        x: CX + (Math.random()-0.5)*50, y: CY + (Math.random()-0.5)*50,
+        vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed,
+        life:1, decay: 0.008+Math.random()*0.012,
+        size: 4+Math.random()*7, hue: 10+Math.random()*40, type:'fire'
+      });
+    }
+    for (let i = 0; i < 35; i++) {
+      const angle = -Math.PI/2+(Math.random()-0.5)*Math.PI*0.8;
+      const speed = 0.6+Math.random()*1.5;
+      particles.push({
+        x: CX+(Math.random()-0.5)*60, y: CY+(Math.random()-0.5)*40,
+        vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed-0.5,
+        life:1, decay:0.005+Math.random()*0.005,
+        size:14+Math.random()*22, type:'smoke'
+      });
+    }
+    runParticles();
+  }
+
+  function spawnWaterParticles() {
+    for (let i = 0; i < 100; i++) {
+      const angle = Math.random()*Math.PI*2;
+      const speed = 2+Math.random()*5.5;
+      particles.push({
+        x: CX+(Math.random()-0.5)*70, y: CY+(Math.random()-0.5)*70,
+        vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed-2,
+        life:1, decay:0.009+Math.random()*0.010,
+        size:5+Math.random()*8, type:'drop'
+      });
+    }
+    runParticles();
+  }
+
+  function spawnPhenolParticles() {
+    for (let i = 0; i < 110; i++) {
+      const angle = (i/110)*Math.PI*8;
+      const speed = 1.5+Math.random()*2.5;
+      particles.push({
+        x: CX+Math.cos(angle)*((10+i*1.5)*0.3),
+        y: CY+100+Math.sin(angle)*((10+i*1.5)*0.15),
+        vx: Math.cos(angle+Math.PI/2)*speed*0.6+(Math.random()-0.5),
+        vy: -speed-Math.random()*2,
+        life:1, decay:0.007+Math.random()*0.009,
+        size:5+Math.random()*8, hue:300+Math.random()*50, type:'phenol'
+      });
+    }
+    for (let i = 0; i < 45; i++) {
+      particles.push({
+        x: CX+(Math.random()-0.5)*190, y: CY+100+Math.random()*80,
+        vx:(Math.random()-0.5)*1.5, vy:-(1.5+Math.random()*3),
+        life:1, decay:0.008+Math.random()*0.007,
+        size:4+Math.random()*7, hue:310+Math.random()*40, type:'phenol'
+      });
+    }
+    runParticles();
+  }
+
+  function runParticles() {
+    if (animId) return;
+    function loop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles = particles.filter(p => p.life > 0);
+      particles.forEach(p => {
+        p.x += p.vx; p.y += p.vy;
+        p.vy += 0.07; p.life -= p.decay;
+        const a = Math.max(0, p.life);
+        ctx.save(); ctx.globalAlpha = a;
+
+        if (p.type === 'fire') {
+          const g = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.size);
+          g.addColorStop(0, `hsla(${p.hue+20},100%,90%,1)`);
+          g.addColorStop(0.4, `hsla(${p.hue},100%,60%,0.9)`);
+          g.addColorStop(1, `hsla(${p.hue-10},100%,40%,0)`);
+          ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+          ctx.fillStyle=g; ctx.shadowColor=`hsl(${p.hue},100%,60%)`; ctx.shadowBlur=18; ctx.fill();
+
+        } else if (p.type === 'smoke') {
+          p.size += 0.45;
+          ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+          ctx.fillStyle=`rgba(140,140,148,${a*0.22})`; ctx.fill();
+
+        } else if (p.type === 'drop') {
+          const g = ctx.createRadialGradient(p.x-p.size*0.3,p.y-p.size*0.3,0,p.x,p.y,p.size);
+          g.addColorStop(0,`rgba(200,235,255,${a})`);
+          g.addColorStop(0.5,`rgba(80,180,255,${a*0.9})`);
+          g.addColorStop(1,`rgba(30,120,200,0)`);
+          ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+          ctx.fillStyle=g; ctx.shadowColor='rgba(80,200,255,0.6)'; ctx.shadowBlur=12; ctx.fill();
+
+        } else if (p.type === 'phenol') {
+          const g = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.size);
+          g.addColorStop(0,`hsla(${p.hue},100%,85%,1)`);
+          g.addColorStop(0.5,`hsla(${p.hue},90%,55%,0.8)`);
+          g.addColorStop(1,`hsla(${p.hue},80%,40%,0)`);
+          ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+          ctx.fillStyle=g; ctx.shadowColor=`hsl(${p.hue},90%,60%)`; ctx.shadowBlur=20; ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      if (particles.length > 0) { animId = requestAnimationFrame(loop); }
+      else { animId = null; ctx.clearRect(0,0,canvas.width,canvas.height); }
+    }
+    animId = requestAnimationFrame(loop);
+  }
+
+  function startBubbles() {
+    if (bubbleTimer) return;
+    for (let i = 0; i < 8; i++) setTimeout(createBubble, i*80);
+    bubbleTimer = setInterval(() => {
+      if (!state.water) { clearInterval(bubbleTimer); bubbleTimer = null; return; }
+      createBubble();
+      if (Math.random() < 0.4) createBubble();
+    }, 200);
+  }
+
+  function createBubble() {
+    const beaker = document.getElementById('beaker');
+    if (!beaker.classList.contains('show')) return;
+    const b = document.createElement('div');
+    b.classList.add('bubble');
+    const size     = 7 + Math.random()*14;
+    const leftPct  = 12 + Math.random()*76;
+    const duration = 1.0 + Math.random()*1.4;
+    b.style.cssText = `width:${size}px;height:${size}px;left:${leftPct}%;bottom:6px;animation-duration:${duration}s;`;
+    beaker.querySelector('.beaker-body').appendChild(b);
+    b.addEventListener('animationend', () => b.remove());
+  }
+</script>
+</body>
+</html>
